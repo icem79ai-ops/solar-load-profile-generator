@@ -155,11 +155,19 @@ function minutePower(app, kW, segStart, m) {
 
     case 'fixed-ac': {
       if (elapsed < startupEnd) return kW * app.startupMult;
-      if (elapsed < cooldownEnd) return kW;                 // full-on cool-down
+      if (elapsed < cooldownEnd) {
+        const t = (elapsed - startupEnd) / Math.max(1, cooldownEnd - startupEnd);
+        return kW * (1 - (1 - app.dutyRatio) * t);          // ramp down to duty level
+      }
       return cycleOnOff(kW, app.dutyRatio, 21, elapsed, baseId, 0.05);
     }
 
     case 'water-heater': {
+      if (elapsed < startupEnd) return kW * app.startupMult;
+      if (elapsed < cooldownEnd) {
+        const t = (elapsed - startupEnd) / Math.max(1, cooldownEnd - startupEnd);
+        return kW * (1 - (1 - app.dutyRatio) * t);          // ramp down to duty level
+      }
       return cycleOnOff(kW, app.dutyRatio, 45, elapsed, baseId, 0);
     }
 
@@ -206,6 +214,7 @@ function simulateApplianceDay(app) {
 
   for (const slot of app.slots || []) {
     const r = slotAsRange(slot);
+    if (r.end === r.start) continue;                       // empty slot = no usage
     const segs = r.end > r.start
       ? [[r.start, r.end]]
       : [[r.start, SAMPLES], [0, Math.min(r.end, SAMPLES)]];
@@ -412,7 +421,7 @@ function onModalChange() {
   clearTimeout(previewTimer);
   previewTimer = setTimeout(() => {
     const app = readModal();
-    if (app) { delete app.slots; app.slots = readSlotInputs(); runSim(app, true); }
+    if (app) { app.slots = readSlotInputs().filter(s => s.start !== s.end); runSim(app, true); }
   }, 300);
 }
 
@@ -478,8 +487,6 @@ function readSlotInputs() {
 }
 
 /* ========================= SIM + RESULTS ========================= */
-
-let simDate = null;
 
 function runSim(override, isPreview) {
   const project = activeProject();
@@ -632,8 +639,7 @@ function restoreBackup(file) {
 /* ============================= EXPORT ============================ */
 
 function todayIso() {
-  if (!simDate) simDate = new Date();
-  const d = simDate;
+  const d = new Date();
   const p = n => String(n).padStart(2, '0');
   return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
 }
