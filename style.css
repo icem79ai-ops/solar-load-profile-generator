@@ -355,6 +355,7 @@ input[type="date"], input[type="time"] { -webkit-appearance: none; }
 
 .slot-row label { font-size: 11px; color: var(--text-muted); margin: 0 0 3px; display: block; }
 .slot-row input { padding: 7px 8px; font-size: 13px; }
+.slot-time { text-align: center; font-variant-numeric: tabular-nums; letter-spacing: 0.5px; }
 
 .slot-remove {
   background: transparent;

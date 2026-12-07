@@ -421,7 +421,7 @@ function onModalChange() {
   clearTimeout(previewTimer);
   previewTimer = setTimeout(() => {
     const app = readModal();
-    if (app) { app.slots = readSlotInputs().filter(s => s.start !== s.end); runSim(app, true); }
+    if (app) { app.slots = readSlotInputs().filter(s => s.start && s.end && s.start !== s.end); runSim(app, true); }
   }, 300);
 }
 
@@ -456,14 +456,12 @@ function slotRowDOM(start, end) {
 
   const sCol = document.createElement('div');
   sCol.innerHTML = '<label>เริ่ม</label>';
-  const sIn = document.createElement('input');
-  sIn.type = 'time'; sIn.value = start; sIn.step = 60;
+  const sIn = timeFieldDOM(start);
   sCol.appendChild(sIn);
 
   const eCol = document.createElement('div');
   eCol.innerHTML = '<label>สิ้นสุด</label>';
-  const eIn = document.createElement('input');
-  eIn.type = 'time'; eIn.value = end; eIn.step = 60;
+  const eIn = timeFieldDOM(end);
   eCol.appendChild(eIn);
 
   const btn = document.createElement('button');
@@ -477,12 +475,44 @@ function slotRowDOM(start, end) {
   return row;
 }
 
+/* 24-hour HH:MM text field. Native <input type="time"> follows the browser
+   locale (some show AM/PM), so the whole app uses this instead. */
+function normalizeTime(v) {
+  const m = /^(\d{1,2}):?(\d{0,2})$/.exec(String(v == null ? '' : v).trim());
+  if (!m) return null;
+  const h = parseInt(m[1], 10);
+  const mi = parseInt(m[2] || '0', 10);
+  if (isNaN(h) || isNaN(mi) || mi > 59 || h > 24) return null;
+  if (h === 24) return mi === 0 ? '24:00' : null;
+  return String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0');
+}
+
+function timeFieldDOM(value) {
+  const inp = document.createElement('input');
+  inp.type = 'text';
+  inp.className = 'slot-time';
+  inp.inputMode = 'numeric';
+  inp.maxLength = 5;
+  inp.placeholder = 'HH:MM';
+  inp.autocomplete = 'off';
+  inp.value = normalizeTime(value) || '00:00';
+  inp.addEventListener('input', () => {
+    const digits = inp.value.replace(/\D/g, '').slice(0, 4);
+    inp.value = digits.length >= 3 ? digits.slice(0, 2) + ':' + digits.slice(2) : digits;
+    onModalChange();
+  });
+  inp.addEventListener('blur', () => {
+    const t = normalizeTime(inp.value);
+    if (t) inp.value = t;
+    onModalChange();
+  });
+  return inp;
+}
+
 function readSlotInputs() {
   return [...$('#slot-list').querySelectorAll('.slot-row')].map(r => {
-    const ins = r.querySelectorAll('input[type=time]');
-    const start = ins[0].value || '00:00';
-    const end = ins[1].value || '00:00';
-    return { start, end };
+    const ins = r.querySelectorAll('.slot-time');
+    return { start: normalizeTime(ins[0].value), end: normalizeTime(ins[1].value) };
   });
 }
 
@@ -762,7 +792,9 @@ function wireEvents() {
 
   $('#btn-app-ok').addEventListener('click', () => {
     const app = readModal();
-    app.slots = readSlotInputs().filter(s => s.start !== s.end);
+    const slots = readSlotInputs();
+    if (slots.some(s => !s.start || !s.end)) return toast('กรุณากรอกเวลาให้ถูกต้องในรูปแบบ 24 ชั่วโมง (HH:MM)');
+    app.slots = slots.filter(s => s.start !== s.end);
     if (!app.slots.length) return toast('กรุณาเพิ่มช่วงเวลาการใช้งานอย่างน้อย 1 ช่วง');
 
     const project = activeProject();
